@@ -81,7 +81,17 @@ $: if (viewport) {
 // or rows were added, and would interrupt a fling in progress when "load more" adds rows.
 let initialScrollApplied = false;
 
+// Whether the table currently has a layout box. A table inside a hidden tab (`display: none` on it or an ancestor) has
+// none, and its scrollTop, clientHeight, and scrollHeight all read 0, which looks like being scrolled to the bottom.
+function isRendered(): boolean {
+  return viewport.getClientRects().length > 0;
+}
+
 async function refresh(_items: Item[], _cumulativeHeight: number[], _viewportHeight: number) {
+  // Hiding the table changes viewportHeight to 0, which re-runs this. Skip it: a hidden table would report reaching the
+  // bottom and a scroll position of 0, and the initial scroll position couldn't be applied. Showing the table again
+  // changes viewportHeight back, which re-runs this with real measurements.
+  if (!isRendered()) { return; }
   if (initialScrollApplied || items.length === 0) {
     await handleScroll()
     return;
@@ -208,7 +218,9 @@ let atBottom = false;
 async function checkBottomReached() {
   // Wait for the content's height to reflect the current items, or scrollHeight would be stale after items change.
   await tick();
-  if (!viewport) { return; }
+  // The table may have been hidden during the tick. Keep atBottom as it was, so showing it again doesn't count as a new
+  // arrival at the bottom.
+  if (!viewport || !isRendered()) { return; }
   const reached = items.length > 0 &&
     viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - BOTTOM_THRESHOLD;
   const wasAtBottom = atBottom;
