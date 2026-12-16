@@ -55,6 +55,22 @@ function updateVisible(start: number, end: number) {
   visible = Array.from({length: end - start + 1}, (_, i) => start + i);
 }
 
+function dropIndicesPastEnd() {
+  if (visibleEndIndex < items.length) { return; }
+  if (items.length === 0) {
+    visible = [];
+    visibleStartIndex = -1;
+    visibleEndIndex = -1;
+    startIndex = 0;
+    endIndex = 0;
+    return;
+  }
+  const end = items.length - 1;
+  updateVisible(Math.min(visibleStartIndex, end), end);
+  startIndex = Math.min(startIndex, end);
+  endIndex = Math.min(endIndex, end);
+}
+
 // Row heights depend only on `items`, so they're recomputed only when `items` changes, not when the viewport resizes.
 // The array is built locally and assigned once: in legacy mode, each write to a component array is a tracked signal
 // write, which is costly when repeated for every row.
@@ -91,7 +107,12 @@ async function refresh(_items: Item[], _cumulativeHeight: number[], _viewportHei
   // Hiding the table changes viewportHeight to 0, which re-runs this. Skip it: a hidden table would report reaching the
   // bottom and a scroll position of 0, and the initial scroll position couldn't be applied. Showing the table again
   // changes viewportHeight back, which re-runs this with real measurements.
-  if (!isRendered()) { return; }
+  if (!isRendered()) {
+    // The template still updates while hidden and reads `items[index]` for every visible index, so if `items` shrank,
+    // drop the indices past its end. The real range is computed when the table is shown again.
+    dropIndicesPastEnd();
+    return;
+  }
   if (initialScrollApplied || items.length === 0) {
     await handleScroll()
     return;
